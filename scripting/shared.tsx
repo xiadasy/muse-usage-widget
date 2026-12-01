@@ -1,5 +1,6 @@
 // ============================================================
 // Muse 用量 · Scripting 版 —— 公共逻辑 + 组件
+// 配色已统一：白底 + 黑字 + 绿条，和桌面上 SuperGrok / ChatGPT / Google AI Pro 几个小组件同一套
 // 数据源：GitHub raw JSON；可在 App 里手填「额外 tokens」「本周已用 %」覆盖
 // 手填值会一直生效，直到 JSON 里对应字段的值发生变化（说明自动数据恢复了）
 // ============================================================
@@ -11,16 +12,16 @@ const CACHE_KEY = "muse_cache"
 const MANUAL_KEY = "muse_manual"
 export const REFRESH_MINUTES = 15
 
-// ---------- 配色 ----------
+// ---------- 配色（和其他小组件统一） ----------
 export const C = {
-  bgTop: "#fdf9f2",
-  bgBottom: "#f4ead8",
-  title: "#2a1f16",
-  label: "#8f7f6b",
-  value: "#2a1f16",
-  track: "#eadfca",
-  footer: "#b09c84",
-  card: "rgba(255,255,255,0.55)",
+  bgTop: "#ffffff",
+  bgBottom: "#ffffff",
+  title: "#111111",
+  label: "#8a8a8e",
+  value: "#111111",
+  track: "#e5e5ea",
+  footer: "#8a8a8e",
+  card: "#f2f2f7",
 }
 
 export const BG = {
@@ -38,9 +39,10 @@ function hexA(hex: string, a: number) {
 }
 
 export function theme(remaining: number) {
-  if (remaining <= 0) return { text: "已用完", hex: "#c4553f" }
-  if (remaining <= 20) return { text: "快用完了", hex: "#d08a3c" }
-  return { text: "充足", hex: "#6f8f5e" }
+  if (remaining <= 0) return { text: "已用完", hex: "#ef4444" }
+  if (remaining <= 20) return { text: "快用完了", hex: "#ef4444" }
+  if (remaining <= 50) return { text: "不太够", hex: "#f59e0b" }
+  return { text: "充足", hex: "#22c55e" }
 }
 
 // ---------- 格式化 ----------
@@ -185,34 +187,34 @@ export function runURL(action: string) {
 }
 
 // ============================================================
-// 组件
+// 组件（白底 + 黑字 + 进度条，和其他小组件同一套）
 // ============================================================
-function Ring(p: { size: number; line: number; d: ViewData; big: number; sub: number }) {
-  const { size, line, d } = p
+
+// 进度条：20 段拼起来，每段 5%，按剩余百分比点亮；0% 就是全灰，和其他小组件的 0% 一样
+function Bar({ d, height }: { d: ViewData; height: number }) {
+  const filled = Math.round(d.remaining / 5)
   return (
-    <ZStack frame={{ width: size, height: size }}>
-      <Circle stroke={{ shapeStyle: C.track, strokeStyle: { lineWidth: line } }} />
-      {d.remaining > 0 ? (
-        <Circle
-          trim={{ from: 0, to: d.remaining / 100 }}
-          stroke={{ shapeStyle: d.th.hex, strokeStyle: { lineWidth: line, lineCap: "round" } }}
-          rotationEffect={-90}
+    <HStack spacing={2} frame={{ maxWidth: "infinity", height }}>
+      {Array.from({ length: 20 }, (_, i) => (
+        <VStack
+          frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+          background={{ style: i < filled ? d.th.hex : C.track, shape: { type: "rect", cornerRadius: height / 2 } } as any}
         />
-      ) : null}
-      <VStack spacing={0}>
-        <HStack spacing={1}>
-          <Text font={p.big} fontWeight="bold" fontDesign="rounded" foregroundStyle={C.title}>
-            {String(d.remaining)}
-          </Text>
-          <Text font={p.big * 0.55} fontWeight="bold" fontDesign="rounded" foregroundStyle={C.title}>
-            %
-          </Text>
-        </HStack>
-        <Text font={p.sub} fontWeight="medium" foregroundStyle={C.label}>
-          {d.manualUsed ? "剩余 ✎" : "本周剩余"}
-        </Text>
-      </VStack>
-    </ZStack>
+      ))}
+    </HStack>
+  )
+}
+
+function BrandPill() {
+  return (
+    <HStack
+      spacing={4}
+      padding={{ vertical: 3, leading: 7, trailing: 8 }}
+      background={{ style: "#111111", shape: { type: "capsule" } } as any}
+    >
+      <Image systemName="sparkles" font={9} fontWeight="semibold" foregroundStyle="#ffffff" />
+      <Text font={10} fontWeight="bold" foregroundStyle="#ffffff" lineLimit={1}>MUSE</Text>
+    </HStack>
   )
 }
 
@@ -231,29 +233,19 @@ function StatusChip({ d, size }: { d: ViewData; size: number }) {
   )
 }
 
-function Header({ d, size, full }: { d: ViewData; size: number; full: boolean }) {
+function Header({ d, size }: { d: ViewData; size: number }) {
   return (
     <HStack spacing={4}>
-      <Image systemName="sparkles" font={size - 1} fontWeight="semibold" foregroundStyle={d.th.hex} />
-      <Text font={size} fontWeight="bold" foregroundStyle={C.title} lineLimit={1}>
-        {full ? "Muse 用量" : "Muse"}
-      </Text>
+      <BrandPill />
       <Spacer />
       <StatusChip d={d} size={size - 4} />
     </HStack>
   )
 }
 
-function InfoRow(p: { icon: string; label: string; value: string; hex: string; edit?: boolean }) {
-  const box = 20
+function InfoRow(p: { label: string; value: string; edit?: boolean }) {
   return (
     <HStack spacing={7}>
-      <ZStack
-        frame={{ width: box, height: box }}
-        background={{ style: hexA(p.hex, 0.14), shape: { type: "rect", cornerRadius: 7 } } as any}
-      >
-        <Image systemName={p.icon} font={10} fontWeight="semibold" foregroundStyle={p.hex} />
-      </ZStack>
       <Text font={12} foregroundStyle={C.label} lineLimit={1}>{p.label}</Text>
       <Spacer />
       <Text font={12} fontWeight="semibold" fontDesign="rounded" foregroundStyle={C.value} lineLimit={1} minScaleFactor={0.7}>
@@ -275,68 +267,62 @@ function Footer({ d, size }: { d: ViewData; size: number }) {
   )
 }
 
-// 额外 tokens 胶囊行（小组件用）
-function ExtraPill({ d }: { d: ViewData }) {
-  return (
-    <HStack
-      spacing={4}
-      padding={{ vertical: 2, horizontal: 7 }}
-      background={{ style: hexA(d.th.hex, 0.12), shape: { type: "rect", cornerRadius: 7 } } as any}
-    >
-      <Image systemName="gift.fill" font={10} foregroundStyle={d.th.hex} />
-      <Text font={10} foregroundStyle={C.label} lineLimit={1}>额外</Text>
-      <Spacer />
-      <Text font={12} fontWeight="bold" fontDesign="rounded" foregroundStyle={C.value} lineLimit={1} minScaleFactor={0.7}>
-        {d.extra}
-      </Text>
-      {d.manualExtra ? <Image systemName="pencil" font={8} foregroundStyle={C.footer} /> : null}
-    </HStack>
-  )
-}
-
-// ---------- 小 ----------
+// ---------- 小（照着 SuperGrok 那个小的排） ----------
 export function SmallView({ d }: { d: ViewData }) {
   return (
-    <VStack spacing={6} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-      <Header d={d} size={13} full={false} />
-      <Spacer />
-      <Ring size={54} line={6} d={d} big={17} sub={8} />
-      <Spacer />
-      <ExtraPill d={d} />
-      <HStack spacing={2} padding={{ top: 2 }}>
-        <Image systemName="hourglass" font={9} foregroundStyle={d.th.hex} />
-        <Text font={10} fontWeight="semibold" fontDesign="rounded" foregroundStyle={C.value} lineLimit={1} minScaleFactor={0.8}>
-          {d.countdown}
+    <VStack spacing={4} alignment="leading" frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+      <Header d={d} size={13} />
+      <Text font={13} fontWeight="semibold" foregroundStyle={C.title} lineLimit={1}>每周</Text>
+      <HStack spacing={6} alignment="bottom">
+        <Text font={32} fontWeight="bold" fontDesign="rounded" foregroundStyle={C.title} lineLimit={1}>
+          {String(d.remaining)}%
         </Text>
         <Spacer />
-        <Image systemName={d.cached ? "icloud.slash" : "arrow.clockwise"} font={8} foregroundStyle={C.footer} />
-        <Text font={9} foregroundStyle={C.footer} lineLimit={1}>{d.updatedShort}</Text>
+        <Text font={13} foregroundStyle={C.label} lineLimit={1}>剩余</Text>
       </HStack>
+      <Bar d={d} height={8} />
+      <InfoRow label="距重置" value={d.countdown} />
+      <InfoRow label="额外" value={d.extra} edit={d.manualExtra} />
     </VStack>
   )
 }
 
-// ---------- 中 ----------
+// ---------- 中（照着 ChatGPT PLUS 那个中的排） ----------
 export function MediumView({ d }: { d: ViewData }) {
   return (
-    <HStack spacing={16} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-      <Ring size={104} line={10} d={d} big={26} sub={10} />
-      <VStack spacing={6} alignment="leading">
-        <Header d={d} size={15} full={true} />
-        <Spacer />
-        <InfoRow icon="hourglass" label="距重置" value={d.countdown} hex={d.th.hex} />
-        <InfoRow icon="calendar" label="重置于" value={d.resetDate} hex={d.th.hex} />
-        <Link url={runURL("extra")}>
-          <InfoRow icon="gift.fill" label="额外 tokens" value={d.extra} hex={d.th.hex} edit={true} />
-        </Link>
-        <Spacer />
-        <Footer d={d} size={9} />
+    <VStack spacing={6} alignment="leading" frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+      <Header d={d} size={15} />
+      <VStack spacing={4} alignment="leading">
+        <HStack spacing={6} alignment="bottom">
+          <Text font={15} fontWeight="bold" foregroundStyle={C.title} lineLimit={1}>每周</Text>
+          <Spacer />
+          <Text font={11} foregroundStyle={C.label} lineLimit={1}>{`${d.countdown}后重置`}</Text>
+          <Text font={18} fontWeight="bold" fontDesign="rounded" foregroundStyle={C.title} lineLimit={1}>
+            {String(d.remaining)}%
+          </Text>
+        </HStack>
+        <Bar d={d} height={9} />
       </VStack>
-    </HStack>
+      <VStack spacing={4} alignment="leading">
+        <HStack spacing={6} alignment="bottom">
+          <Text font={15} fontWeight="bold" foregroundStyle={C.title} lineLimit={1}>额外 tokens</Text>
+          <Spacer />
+          <Text font={11} foregroundStyle={C.label} lineLimit={1}>{`重置于 ${d.resetDate}`}</Text>
+          <Link url={runURL("extra")}>
+            <Text font={18} fontWeight="bold" fontDesign="rounded" foregroundStyle={C.title} lineLimit={1}>
+              {d.extra}
+            </Text>
+          </Link>
+        </HStack>
+        <InfoRow label="已用" value={`${d.used}%${d.manualUsed ? " ✎" : ""}`} />
+      </VStack>
+      <Spacer />
+      <Footer d={d} size={9} />
+    </VStack>
   )
 }
 
-// ---------- 大 ----------
+// ---------- 大（照着 Google AI Pro 那个大的排） ----------
 function StatCard(p: { label: string; value: string; icon: string; hex: string; edit?: boolean }) {
   return (
     <VStack
@@ -361,11 +347,19 @@ function StatCard(p: { label: string; value: string; icon: string; hex: string; 
 
 export function LargeView({ d }: { d: ViewData }) {
   return (
-    <VStack spacing={10} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
-      <Header d={d} size={17} full={true} />
-      <Spacer />
-      <Ring size={136} line={13} d={d} big={34} sub={12} />
-      <Spacer />
+    <VStack spacing={10} alignment="leading" frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+      <Header d={d} size={17} />
+      <VStack spacing={4} alignment="leading">
+        <HStack spacing={6} alignment="bottom">
+          <Text font={17} fontWeight="bold" foregroundStyle={C.title} lineLimit={1}>每周剩余</Text>
+          <Spacer />
+          <Text font={12} foregroundStyle={C.label} lineLimit={1}>{`${d.countdown}后重置`}</Text>
+          <Text font={28} fontWeight="bold" fontDesign="rounded" foregroundStyle={C.title} lineLimit={1}>
+            {String(d.remaining)}%
+          </Text>
+        </HStack>
+        <Bar d={d} height={10} />
+      </VStack>
       <HStack spacing={10}>
         <Link url={runURL("used")} frame={{ maxWidth: "infinity" }}>
           <StatCard label="已用" value={d.used + "%"} icon="chart.pie.fill" hex={d.th.hex} edit={true} />
@@ -378,6 +372,7 @@ export function LargeView({ d }: { d: ViewData }) {
           <StatCard label="额外 tokens" value={d.extra} icon="gift.fill" hex={d.th.hex} edit={true} />
         </Link>
       </HStack>
+      <Spacer />
       <Footer d={d} size={10} />
     </VStack>
   )

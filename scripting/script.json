@@ -4,12 +4,12 @@
     "zh": "Muse 用量",
     "en": "Muse Usage"
   },
-  "description": "Muse 用量桌面组件（暖米白圆环版，支持点按手填额外额度与已用百分比）",
+  "description": "Muse 用量桌面组件（白底绿条版，和其他小组件统一配色）",
   "localizedDescriptions": {
-    "zh": "Muse 用量桌面组件（暖米白圆环版，支持点按手填额外额度与已用百分比）",
-    "en": "Muse Usage home screen widget with manual override support"
+    "zh": "Muse 用量桌面组件（白底绿条版，和其他小组件统一配色）",
+    "en": "Muse Usage home screen widget, white with green progress bar"
   },
-  "version": "1.0.1",
+  "version": "1.1.0",
   "color": "#6f8f5e",
   "icon": "sparkles",
   "author": {
