@@ -1,7 +1,7 @@
-// widget.tsx —— 桌面组件入口
-import { Widget, VStack } from "scripting"
+// widget.tsx —— 桌面组件入口（极简白卡 + 右下角水印背景）
+import { Widget, VStack, ZStack, Image } from "scripting"
 import {
-  loadData, buildViewData, runURL, BG, REFRESH_MINUTES,
+  loadData, buildViewData, runURL, C, REFRESH_MINUTES,
   SmallView, MediumView, LargeView,
 } from "./shared"
 
@@ -9,21 +9,41 @@ async function main() {
   const { json, cached } = await loadData()
   const d = buildViewData(json, cached)
 
-  const view =
-    Widget.family === "systemLarge" ? <LargeView d={d} /> :
-    Widget.family === "systemMedium" ? <MediumView d={d} /> :
-    <SmallView d={d} />
+  const family = Widget.family
+  const isLarge = family === "systemLarge"
+  const isMedium = family === "systemMedium"
+  const width = Widget.displaySize?.width || (isLarge || isMedium ? 329 : 155)
 
-  // 点组件空白处 → 打开手填菜单；中/大尺寸上「额外 tokens」「已用」卡片有直达输入链接
+  const view =
+    isLarge ? <LargeView d={d} width={width} /> :
+    isMedium ? <MediumView d={d} width={width} /> :
+    <SmallView d={d} width={width} />
+
+  const pad =
+    isLarge ? { top: 16, bottom: 14, leading: 16, trailing: 16 } :
+    isMedium ? { top: 14, bottom: 13, leading: 16, trailing: 16 } :
+    { top: 13, bottom: 12, leading: 14, trailing: 14 }
+
+  const wmSize = isLarge ? 130 : isMedium ? 100 : 84
+
   Widget.present(
-    <VStack
+    <ZStack
+      alignment="bottomTrailing"
       frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
-      padding={{ vertical: 12, horizontal: 12 }}
-      widgetBackground={BG}
+      widgetBackground={C.bg}
       widgetURL={runURL("menu")}
     >
-      {view}
-    </VStack>,
+      {/* 右下角品牌水印背景（对齐 SylvanRoe 系列卡片） */}
+      <Image
+        systemName="sparkles"
+        font={wmSize}
+        fontWeight="light"
+        foregroundStyle={C.watermark}
+        rotationEffect={-12}
+        offset={{ x: 14, y: 12 }}
+      />
+      <VStack padding={pad}>{view}</VStack>
+    </ZStack>,
     { policy: "after", date: new Date(Date.now() + REFRESH_MINUTES * 60 * 1000) }
   )
 }
