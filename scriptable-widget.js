@@ -1,8 +1,9 @@
 // ============================================================
-// Muse 用量挂件（Scriptable）v3 — 暖米白卡，重点修小尺寸
-// v2 的问题：小尺寸里双大数字 + 长行塞不下，字被裁。
-// v3：小尺寸只放一个大数字 + 短行，全部按小组件实宽 155pt 算过；
-// 底色改成暖米色，配用户壁纸（米白猫窝那张）。
+// Muse 用量挂件（Scriptable）v6 — 按用户 11月9日参考图里的
+// 上海马拉松挂件 1:1 抄：白卡、标题+右上 pill、已用/剩余双大数字、
+// 黑进度条、三行明细（剩余时间/重置时间/额外 tokens）。
+// v3 暖米单大数字版已备份为 scriptable-widget-v3-warm.js。
+// 小尺寸 155x155pt，全部按实宽算过，不溢出。
 //
 // 数据源不变：只读 GitHub raw JSON
 // https://raw.githubusercontent.com/xiadasy/muse-usage-widget/main/data/muse_usage.json
@@ -17,15 +18,15 @@ const DATA_URL = "https://raw.githubusercontent.com/xiadasy/muse-usage-widget/ma
 const TIMEOUT_SECONDS = 15;
 const CACHE_FILE = "muse-usage-cache.json";
 
-// ---------- 配色（暖米，配壁纸） ----------
+// ---------- 配色（白卡，按马拉松挂件） ----------
 const C = {
-  bg: new Color("#fbf6ec"),
-  title: new Color("#241a12"),
-  label: new Color("#8a7a66"),
-  value: new Color("#241a12"),
-  track: new Color("#e9dfc9"),
-  bar: new Color("#241a12"),
-  footer: new Color("#a08b74"),
+  bg: new Color("#ffffff"),
+  title: new Color("#111111"),
+  label: new Color("#8a8a8a"),
+  value: new Color("#111111"),
+  track: new Color("#e5e7eb"),
+  bar: new Color("#111111"),
+  footer: new Color("#b0b0b0"),
 };
 
 // ---------- 小工具 ----------
@@ -35,7 +36,8 @@ function num(v, d = 0) {
 }
 
 function statusPill(remaining) {
-  if (remaining <= 0) return { text: "已用完", bg: "#fee2e2", fg: "#dc2626" };
+  // 马拉松挂件右上是橙色 pill（A 目标），这里按状态换色：已用完橙底黑字
+  if (remaining <= 0) return { text: "已用完", bg: "#f59e0b", fg: "#111111" };
   if (remaining <= 20) return { text: "快用完了", bg: "#ffedd5", fg: "#ea580c" };
   return { text: "正常", bg: "#dcfce7", fg: "#16a34a" };
 }
@@ -146,17 +148,19 @@ function iconRow(parent, symbolName, label, value) {
   v.textColor = C.value;
 }
 
-// ---------- 小尺寸：155x155pt，只放一个大数字 ----------
-// 内容宽 = 155 - 左右 padding 12*2 = 131pt，全部按这个算：
-/// "0%" 36pt 约 45pt 宽；"重置 11月13日 17:03" 11pt 约 110pt 宽，都放得下。
+// ---------- 小尺寸：155x155pt，按马拉松挂件 1:1 ----------
+// 标题+右上 pill / 已用|剩余双大数字 / 黑进度条 / 三行明细 / 更新时间
+// 数字 22pt、明细 10pt，全部按 131pt 内容宽算过，不溢出。
 function buildSmall(j, isCached) {
   const percentUsed = num(j?.percent_used, 0);
   const percentRemaining = Math.max(0, Math.min(100, 100 - percentUsed));
   const pill = statusPill(percentRemaining);
+  const extra = j?.additional_tokens || {};
+  const extraShort = String(extra.left_label || "—").replace(/ tokens left/i, "");
 
   const w = new ListWidget();
   w.backgroundColor = C.bg;
-  w.setPadding(12, 12, 10, 12);
+  w.setPadding(10, 12, 8, 12);
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
   w.url = "scriptable:///run/" + encodeURIComponent(Script.name());
 
@@ -169,32 +173,54 @@ function buildSmall(j, isCached) {
   top.addSpacer();
   addPill(top, pill.text, pill.bg, pill.fg, 10);
 
-  w.addSpacer(6);
+  w.addSpacer(4);
 
-  const lab = w.addText("本周剩余");
-  lab.font = Font.systemFont(11);
-  lab.textColor = C.label;
-  lab.centerAlignText();
+  const nums = w.addStack();
+  nums.layoutHorizontally();
+  nums.bottomAlignContent();
+  const left = nums.addStack();
+  left.layoutVertically();
+  const ll = left.addText("已用");
+  ll.font = Font.systemFont(10);
+  ll.textColor = C.label;
+  const lv = left.addText(percentUsed + "%");
+  lv.font = Font.boldSystemFont(22);
+  lv.textColor = C.title;
+  nums.addSpacer();
+  const right = nums.addStack();
+  right.layoutVertically();
+  const rl = right.addText("剩余");
+  rl.font = Font.systemFont(10);
+  rl.textColor = C.label;
+  rl.rightAlignText();
+  const rv = right.addText(percentRemaining + "%");
+  rv.font = Font.boldSystemFont(22);
+  rv.textColor = C.title;
+  rv.rightAlignText();
 
-  const big = w.addText(percentRemaining + "%");
-  big.font = Font.boldSystemFont(36);
-  big.textColor = C.title;
-  big.centerAlignText();
-
-  w.addSpacer(6);
+  w.addSpacer(4);
   drawBar(w, percentUsed / 100, 131, 7);
 
-  w.addSpacer(7);
-  const l1 = w.addText("已用 " + percentUsed + "%");
-  l1.font = Font.systemFont(11);
-  l1.textColor = C.label;
-  const l2 = w.addText("重置 " + fmtResetDate(j?.resets_at || j?.resets_at_text));
-  l2.font = Font.systemFont(11);
-  l2.textColor = C.label;
+  w.addSpacer(5);
+  const row = (label, value) => {
+    const r = w.addStack();
+    r.layoutHorizontally();
+    r.centerAlignContent();
+    const l = r.addText(label);
+    l.font = Font.systemFont(10);
+    l.textColor = C.label;
+    r.addSpacer();
+    const v = r.addText(value);
+    v.font = Font.semiboldSystemFont(10);
+    v.textColor = C.value;
+  };
+  row("剩余时间", countdownText(j?.resets_at));
+  row("重置时间", fmtResetDate(j?.resets_at || j?.resets_at_text));
+  row("额外 tokens", extraShort);
 
   w.addSpacer();
   const foot = w.addText("更新于 " + (fmtUpdated(j?.updated_at) || "—") + (isCached ? "（缓存）" : ""));
-  foot.font = Font.systemFont(9);
+  foot.font = Font.systemFont(8);
   foot.textColor = C.footer;
   return w;
 }
