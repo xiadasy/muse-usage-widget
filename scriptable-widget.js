@@ -1,33 +1,43 @@
 // ============================================================
-// Muse 用量挂件（Scriptable）v6 — 按用户 11月9日参考图里的
-// 上海马拉松挂件 1:1 抄：白卡、标题+右上 pill、已用/剩余双大数字、
-// 黑进度条、三行明细（剩余时间/重置时间/额外 tokens）。
-// v3 暖米单大数字版已备份为 scriptable-widget-v3-warm.js。
-// 小尺寸 155x155pt，全部按实宽算过，不溢出。
+// Muse 用量挂件（Scriptable）v4 — 环形进度 · 暖米白
+// v4 改动：
+//   · 圆环进度代替横条，中间大数字显示「本周剩余」
+//   · 状态色：充足=鼠尾草绿 / 快用完=琥珀 / 用完=赤陶，圆环、圆点、图标统一跟随
+//   · 柔和米色渐变底，数字用圆体
+//   · 小 / 中 / 大三种尺寸各自排版；大尺寸带四宫格数据卡
+//   · 在 App 里运行时，按 widgetParameter（small/medium/large）预览对应排版
 //
 // 数据源不变：只读 GitHub raw JSON
 // https://raw.githubusercontent.com/xiadasy/muse-usage-widget/main/data/muse_usage.json
-// 由本机定时跑 subscription-status 生成并推送。
 //
 // 安装：Scriptable 里把旧脚本全文盖掉，命名 Muse 用量，
-// 长按桌面 -> + -> Scriptable -> 选这个脚本，选小尺寸。
+// 长按桌面 -> + -> Scriptable -> 选这个脚本，选尺寸。
 // ============================================================
 
 const DATA_URL = "https://raw.githubusercontent.com/xiadasy/muse-usage-widget/main/data/muse_usage.json";
 
 const TIMEOUT_SECONDS = 15;
 const CACHE_FILE = "muse-usage-cache.json";
+const REFRESH_MINUTES = 15;
 
-// ---------- 配色（白卡，按马拉松挂件） ----------
+// ---------- 配色 ----------
 const C = {
-  bg: new Color("#ffffff"),
-  title: new Color("#111111"),
-  label: new Color("#8a8a8a"),
-  value: new Color("#111111"),
-  track: new Color("#e5e7eb"),
-  bar: new Color("#111111"),
-  footer: new Color("#b0b0b0"),
+  bgTop: new Color("#fdf9f2"),
+  bgBottom: new Color("#f4ead8"),
+  title: new Color("#2a1f16"),
+  label: new Color("#8f7f6b"),
+  value: new Color("#2a1f16"),
+  track: new Color("#eadfca"),
+  footer: new Color("#b09c84"),
+  card: new Color("#ffffff", 0.55),
 };
+
+// 状态色（圆环 / 状态点 / 图标）
+function theme(remaining) {
+  if (remaining <= 0) return { text: "已用完", hex: "#c4553f" };
+  if (remaining <= 20) return { text: "快用完了", hex: "#d08a3c" };
+  return { text: "充足", hex: "#6f8f5e" };
+}
 
 // ---------- 小工具 ----------
 function num(v, d = 0) {
@@ -35,49 +45,83 @@ function num(v, d = 0) {
   return Number.isFinite(n) ? n : d;
 }
 
-function statusPill(remaining) {
-  // 马拉松挂件右上是橙色 pill（A 目标），这里按状态换色：已用完橙底黑字
-  if (remaining <= 0) return { text: "已用完", bg: "#f59e0b", fg: "#111111" };
-  if (remaining <= 20) return { text: "快用完了", bg: "#ffedd5", fg: "#ea580c" };
-  return { text: "正常", bg: "#dcfce7", fg: "#16a34a" };
+function parseTime(s) {
+  return String(s || "").match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
 }
 
 function fmtResetDate(s) {
   // "2026-11-13T17:03:00+08:00" -> "11月13日 17:03"
-  const m = String(s || "").match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  const m = parseTime(s);
   if (!m) return String(s || "—");
   return Number(m[2]) + "月" + Number(m[3]) + "日 " + m[4] + ":" + m[5];
 }
 
 function fmtUpdated(s) {
-  // "2026-11-09T14:58:54+08:00" -> "11/9 15:03"
-  const m = String(s || "").match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-  if (!m) return "";
+  // "2026-11-09T14:58:54+08:00" -> "11/9 14:58"
+  const m = parseTime(s);
+  if (!m) return "—";
   return Number(m[2]) + "/" + Number(m[3]) + " " + m[4] + ":" + m[5];
 }
 
+function fmtUpdatedShort(s) {
+  const m = parseTime(s);
+  return m ? m[4] + ":" + m[5] : "—";
+}
+
 function countdownText(s) {
-  try {
-    const t = new Date(s).getTime() - Date.now();
-    if (!Number.isFinite(t) || t <= 0) return "已重置";
-    const days = Math.floor(t / 86400000);
-    const hours = Math.floor((t % 86400000) / 3600000);
-    const mins = Math.floor((t % 3600000) / 60000);
-    if (days > 0) return days + "天 " + hours + "小时";
-    if (hours > 0) return hours + "小时 " + mins + "分";
-    return mins + "分";
-  } catch (e) {
-    return "—";
-  }
+  const t = new Date(s).getTime() - Date.now();
+  if (!Number.isFinite(t)) return "—";
+  if (t <= 0) return "已重置";
+  const days = Math.floor(t / 86400000);
+  const hours = Math.floor((t % 86400000) / 3600000);
+  const mins = Math.floor((t % 3600000) / 60000);
+  if (days > 0) return days + "天 " + hours + "小时";
+  if (hours > 0) return hours + "小时 " + mins + "分";
+  return mins + "分";
+}
+
+// "30B tokens left" -> "300亿"；"1.5M" -> "150万"；认不出的原样返回
+function fmtTokens(label) {
+  const s = String(label || "").replace(/\s*tokens?\s*left/i, "").trim();
+  const m = s.match(/^([\d.,]+)\s*([KMBT]?)\b/i);
+  if (!m) return s || "—";
+  const unit = { "": 1, K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[m[2].toUpperCase()];
+  const n = parseFloat(m[1].replace(/,/g, "")) * unit;
+  if (!Number.isFinite(n)) return s;
+  const trim = (x) => String(Math.round(x * 10) / 10);
+  if (n >= 1e8) return trim(n / 1e8) + "亿";
+  if (n >= 1e4) return trim(n / 1e4) + "万";
+  return trim(n);
+}
+
+function parseData(j) {
+  const used = Math.max(0, Math.min(100, Math.round(num(j?.percent_used, 0))));
+  const remaining = 100 - used;
+  const extra = j?.additional_tokens || {};
+  return {
+    used,
+    remaining,
+    th: theme(remaining),
+    countdown: countdownText(j?.resets_at),
+    resetDate: fmtResetDate(j?.resets_at || j?.resets_at_text),
+    extra: fmtTokens(extra.left_label),
+    plan: j?.plan || "Free",
+    updated: fmtUpdated(j?.updated_at),
+    updatedShort: fmtUpdatedShort(j?.updated_at),
+  };
 }
 
 // ---------- 缓存 ----------
+function cachePath() {
+  const fm = FileManager.local();
+  return fm.joinPath(fm.libraryDirectory(), CACHE_FILE);
+}
+
 function readCache() {
   try {
     const fm = FileManager.local();
-    const path = fm.joinPath(fm.libraryDirectory(), CACHE_FILE);
-    if (!fm.fileExists(path)) return null;
-    return JSON.parse(fm.readString(path));
+    const p = cachePath();
+    return fm.fileExists(p) ? JSON.parse(fm.readString(p)) : null;
   } catch (e) {
     return null;
   }
@@ -85,263 +129,360 @@ function readCache() {
 
 function writeCache(j) {
   try {
-    const fm = FileManager.local();
-    const path = fm.joinPath(fm.libraryDirectory(), CACHE_FILE);
-    fm.writeString(path, JSON.stringify(j));
+    FileManager.local().writeString(cachePath(), JSON.stringify(j));
   } catch (e) {}
 }
 
 async function fetchData() {
   const req = new Request(DATA_URL + "?t=" + Date.now());
-  req.method = "GET";
   req.timeoutInterval = TIMEOUT_SECONDS;
-  req.headers = { "Accept": "application/json", "Cache-Control": "no-store" };
+  req.headers = { Accept: "application/json", "Cache-Control": "no-store" };
   const j = await req.loadJSON();
   writeCache(j);
   return j;
 }
 
-// ---------- 组件 ----------
-function addPill(parent, text, bgHex, fgHex, fontSize) {
-  const pill = parent.addStack();
-  pill.backgroundColor = new Color(bgHex);
-  pill.cornerRadius = 8;
-  pill.setPadding(2, 7, 2, 7);
-  const t = pill.addText(text);
-  t.font = Font.semiboldSystemFont(fontSize || 11);
-  t.textColor = new Color(fgHex);
-  return pill;
-}
+// ---------- 绘制：圆环 ----------
+// 用一串小圆点画进度弧，得到圆头、平滑的环
+function ringImage(o) {
+  const { size, lineWidth: lw, ratio, color, big, sub, bigSize, subSize } = o;
+  const ctx = new DrawContext();
+  ctx.size = new Size(size, size);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
 
-function drawBar(widget, ratio, width, height) {
-  const bg = widget.addStack();
-  bg.size = new Size(width, height);
-  bg.cornerRadius = height / 2;
-  bg.backgroundColor = C.track;
-  bg.layoutHorizontally();
-  const fill = bg.addStack();
+  const c = size / 2;
+  const r = (size - lw) / 2;
+
+  // 底轨
+  ctx.setStrokeColor(C.track);
+  ctx.setLineWidth(lw);
+  ctx.strokeEllipse(new Rect(lw / 2, lw / 2, size - lw, size - lw));
+
+  // 进度弧（从 12 点方向顺时针）
   const safe = Math.max(0, Math.min(1, ratio));
-  fill.size = new Size(Math.max(height, width * safe), height);
-  fill.cornerRadius = height / 2;
-  fill.backgroundColor = C.bar;
+  if (safe > 0) {
+    ctx.setFillColor(color);
+    const sweep = 360 * safe;
+    const steps = Math.max(2, Math.ceil(sweep * 2));
+    for (let i = 0; i <= steps; i++) {
+      const rad = ((sweep * i) / steps - 90) * (Math.PI / 180);
+      const x = c + r * Math.cos(rad);
+      const y = c + r * Math.sin(rad);
+      ctx.fillEllipse(new Rect(x - lw / 2, y - lw / 2, lw, lw));
+    }
+  }
+
+  // 中心文字
+  const bigH = bigSize * 1.2;
+  const subH = subSize * 1.4;
+  const top = c - (bigH + subH) / 2;
+  ctx.setTextAlignedCenter();
+  ctx.setFont(Font.boldRoundedSystemFont(bigSize));
+  ctx.setTextColor(C.title);
+  ctx.drawTextInRect(big, new Rect(0, top, size, bigH));
+  ctx.setFont(Font.mediumSystemFont(subSize));
+  ctx.setTextColor(C.label);
+  ctx.drawTextInRect(sub, new Rect(0, top + bigH, size, subH));
+
+  return ctx.getImage();
 }
 
-function iconRow(parent, symbolName, label, value) {
+// ---------- 组件 ----------
+function baseWidget(pad) {
+  const w = new ListWidget();
+  const g = new LinearGradient();
+  g.colors = [C.bgTop, C.bgBottom];
+  g.locations = [0, 1];
+  w.backgroundGradient = g;
+  w.setPadding(...pad);
+  w.refreshAfterDate = new Date(Date.now() + REFRESH_MINUTES * 60 * 1000);
+  w.url = "scriptable:///run/" + encodeURIComponent(Script.name());
+  return w;
+}
+
+function addSymbol(parent, name, size, color) {
+  try {
+    const sym = SFSymbol.named(name);
+    sym.applyFont(Font.semiboldSystemFont(size));
+    const img = parent.addImage(sym.image);
+    img.imageSize = new Size(size, size);
+    img.tintColor = color;
+    return img;
+  } catch (e) {
+    return null;
+  }
+}
+
+function addText(parent, str, font, color) {
+  const t = parent.addText(String(str));
+  t.font = font;
+  t.textColor = color;
+  t.lineLimit = 1;
+  t.minimumScaleFactor = 0.7;
+  return t;
+}
+
+// 标题行：✦ Muse  ········  ● 状态
+function header(parent, d, titleSize, showTitleWord = true) {
   const row = parent.addStack();
   row.layoutHorizontally();
   row.centerAlignContent();
-  row.spacing = 6;
-  try {
-    const img = SFSymbol.named(symbolName).image;
-    if (img) {
-      const ic = row.addImage(img);
-      ic.imageSize = new Size(13, 13);
-      ic.tintColor = C.label;
-    }
-  } catch (e) {}
-  const l = row.addText(label);
-  l.font = Font.systemFont(12);
-  l.textColor = C.label;
+  addSymbol(row, "sparkles", titleSize - 1, new Color(d.th.hex));
+  row.addSpacer(4);
+  addText(row, showTitleWord ? "Muse 用量" : "Muse", Font.boldSystemFont(titleSize), C.title);
   row.addSpacer();
-  const v = row.addText(value);
-  v.font = Font.semiboldSystemFont(12);
-  v.textColor = C.value;
+  statusChip(row, d.th, titleSize - 4);
+  return row;
 }
 
-// ---------- 小尺寸：155x155pt，按马拉松挂件 1:1 ----------
-// 标题+右上 pill / 已用|剩余双大数字 / 黑进度条 / 三行明细 / 更新时间
-// 数字 22pt、明细 10pt，全部按 131pt 内容宽算过，不溢出。
+function statusChip(parent, th, fontSize) {
+  const chip = parent.addStack();
+  chip.layoutHorizontally();
+  chip.centerAlignContent();
+  chip.backgroundColor = new Color(th.hex, 0.14);
+  chip.cornerRadius = 9;
+  chip.setPadding(2, 6, 2, 7);
+  const dot = chip.addStack();
+  dot.size = new Size(6, 6);
+  dot.cornerRadius = 3;
+  dot.backgroundColor = new Color(th.hex);
+  chip.addSpacer(4);
+  addText(chip, th.text, Font.semiboldSystemFont(fontSize), new Color(th.hex));
+}
+
+function infoRow(parent, symbol, label, value, accent, fontSize = 12) {
+  const row = parent.addStack();
+  row.layoutHorizontally();
+  row.centerAlignContent();
+
+  const iconBox = row.addStack();
+  iconBox.size = new Size(fontSize + 8, fontSize + 8);
+  iconBox.cornerRadius = (fontSize + 8) / 2.6;
+  iconBox.backgroundColor = new Color(accent, 0.14);
+  iconBox.centerAlignContent();
+  addSymbol(iconBox, symbol, fontSize - 2, new Color(accent));
+
+  row.addSpacer(7);
+  addText(row, label, Font.systemFont(fontSize), C.label);
+  row.addSpacer();
+  addText(row, value, Font.semiboldRoundedSystemFont(fontSize), C.value);
+  return row;
+}
+
+function footer(parent, d, isCached, fontSize) {
+  const row = parent.addStack();
+  row.layoutHorizontally();
+  row.centerAlignContent();
+  addSymbol(row, isCached ? "icloud.slash" : "arrow.clockwise", fontSize, C.footer);
+  row.addSpacer(3);
+  addText(
+    row,
+    d.plan + " · 更新于 " + d.updated + (isCached ? " · 离线缓存" : ""),
+    Font.systemFont(fontSize),
+    C.footer
+  );
+}
+
+// ---------- 小尺寸 ----------
 function buildSmall(j, isCached) {
-  const percentUsed = num(j?.percent_used, 0);
-  const percentRemaining = Math.max(0, Math.min(100, 100 - percentUsed));
-  const pill = statusPill(percentRemaining);
-  const extra = j?.additional_tokens || {};
-  const extraShort = String(extra.left_label || "—").replace(/ tokens left/i, "");
+  const d = parseData(j);
+  const w = baseWidget([12, 14, 11, 14]);
 
-  const w = new ListWidget();
-  w.backgroundColor = C.bg;
-  w.setPadding(10, 12, 8, 12);
-  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
-  w.url = "scriptable:///run/" + encodeURIComponent(Script.name());
+  // 高度预算：155 - 23 = 132pt ≈ 标题16 + 环70 + 额外行15 + 底行13 + 间距
+  header(w, d, 13, false);
+  w.addSpacer();
 
-  const top = w.addStack();
-  top.layoutHorizontally();
-  top.centerAlignContent();
-  const title = top.addText("Muse 用量");
-  title.font = Font.boldSystemFont(14);
-  title.textColor = C.title;
-  top.addSpacer();
-  addPill(top, pill.text, pill.bg, pill.fg, 10);
+  const mid = w.addStack();
+  mid.layoutHorizontally();
+  mid.addSpacer();
+  const ring = mid.addImage(
+    ringImage({
+      size: 70, lineWidth: 7, ratio: d.remaining / 100, color: new Color(d.th.hex),
+      big: d.remaining + "%", sub: "本周剩余", bigSize: 19, subSize: 8,
+    })
+  );
+  ring.imageSize = new Size(70, 70);
+  mid.addSpacer();
 
-  w.addSpacer(4);
+  w.addSpacer();
 
-  const nums = w.addStack();
-  nums.layoutHorizontally();
-  nums.bottomAlignContent();
-  const left = nums.addStack();
-  left.layoutVertically();
-  const ll = left.addText("已用");
-  ll.font = Font.systemFont(10);
-  ll.textColor = C.label;
-  const lv = left.addText(percentUsed + "%");
-  lv.font = Font.boldSystemFont(22);
-  lv.textColor = C.title;
-  nums.addSpacer();
-  const right = nums.addStack();
-  right.layoutVertically();
-  const rl = right.addText("剩余");
-  rl.font = Font.systemFont(10);
-  rl.textColor = C.label;
-  rl.rightAlignText();
-  const rv = right.addText(percentRemaining + "%");
-  rv.font = Font.boldSystemFont(22);
-  rv.textColor = C.title;
-  rv.rightAlignText();
-
-  w.addSpacer(4);
-  drawBar(w, percentUsed / 100, 131, 7);
+  // 额外 tokens 行
+  const ex = w.addStack();
+  ex.layoutHorizontally();
+  ex.centerAlignContent();
+  ex.backgroundColor = new Color(d.th.hex, 0.12);
+  ex.cornerRadius = 7;
+  ex.setPadding(3, 7, 3, 7);
+  addSymbol(ex, "gift.fill", 10, new Color(d.th.hex));
+  ex.addSpacer(4);
+  addText(ex, "额外 tokens", Font.systemFont(10), C.label);
+  ex.addSpacer();
+  addText(ex, d.extra, Font.boldRoundedSystemFont(12), C.value);
 
   w.addSpacer(5);
-  const row = (label, value) => {
-    const r = w.addStack();
-    r.layoutHorizontally();
-    r.centerAlignContent();
-    const l = r.addText(label);
-    l.font = Font.systemFont(10);
-    l.textColor = C.label;
-    r.addSpacer();
-    const v = r.addText(value);
-    v.font = Font.semiboldSystemFont(10);
-    v.textColor = C.value;
-  };
-  row("剩余时间", countdownText(j?.resets_at));
-  row("重置时间", fmtResetDate(j?.resets_at || j?.resets_at_text));
-  row("额外 tokens", extraShort);
 
-  w.addSpacer();
-  const foot = w.addText("更新于 " + (fmtUpdated(j?.updated_at) || "—") + (isCached ? "（缓存）" : ""));
-  foot.font = Font.systemFont(8);
-  foot.textColor = C.footer;
+  const bottom = w.addStack();
+  bottom.layoutHorizontally();
+  bottom.centerAlignContent();
+  addSymbol(bottom, "hourglass", 10, new Color(d.th.hex));
+  bottom.addSpacer(3);
+  addText(bottom, d.countdown, Font.semiboldRoundedSystemFont(11), C.value);
+  bottom.addSpacer();
+  addSymbol(bottom, isCached ? "icloud.slash" : "arrow.clockwise", 9, C.footer);
+  bottom.addSpacer(2);
+  addText(bottom, d.updatedShort, Font.systemFont(10), C.footer);
+
   return w;
 }
 
-// ---------- 中 / 大尺寸 ----------
-function buildMedium(j, isCached, family) {
-  const percentUsed = num(j?.percent_used, 0);
-  const percentRemaining = Math.max(0, Math.min(100, 100 - percentUsed));
-  const ratio = percentUsed / 100;
-  const pill = statusPill(percentRemaining);
-  const extra = j?.additional_tokens || {};
-  // 额外 tokens 只显示 "30B"，长串 "30B tokens left（已用 0%）" 会把行撑爆
-  const extraShort = String(extra.left_label || "—").replace(/ tokens left/i, "");
+// ---------- 中尺寸 ----------
+function buildMedium(j, isCached) {
+  const d = parseData(j);
+  const w = baseWidget([14, 16, 12, 16]);
 
-  const w = new ListWidget();
-  w.backgroundColor = C.bg;
-  w.setPadding(14, 16, 12, 16);
-  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
-  w.url = "scriptable:///run/" + encodeURIComponent(Script.name());
+  const body = w.addStack();
+  body.layoutHorizontally();
+  body.centerAlignContent();
 
-  const top = w.addStack();
+  const ringSize = 112;
+  const ring = body.addImage(
+    ringImage({
+      size: ringSize, lineWidth: 10, ratio: d.remaining / 100, color: new Color(d.th.hex),
+      big: d.remaining + "%", sub: "本周剩余", bigSize: 28, subSize: 11,
+    })
+  );
+  ring.imageSize = new Size(ringSize, ringSize);
+
+  body.addSpacer(16);
+
+  const right = body.addStack();
+  right.layoutVertically();
+
+  header(right, d, 15);
+  right.addSpacer(10);
+  infoRow(right, "hourglass", "距重置", d.countdown, d.th.hex);
+  right.addSpacer(6);
+  infoRow(right, "calendar", "重置于", d.resetDate, d.th.hex);
+  right.addSpacer(6);
+  infoRow(right, "gift.fill", "额外 tokens", d.extra, d.th.hex);
+  right.addSpacer(9);
+  footer(right, d, isCached, 9);
+
+  return w;
+}
+
+// ---------- 大尺寸 ----------
+function statCard(parent, label, value, symbol, accent, width) {
+  const card = parent.addStack();
+  card.layoutVertically();
+  card.size = new Size(width, 0);
+  card.backgroundColor = C.card;
+  card.cornerRadius = 14;
+  card.setPadding(10, 12, 10, 12);
+
+  const top = card.addStack();
   top.layoutHorizontally();
   top.centerAlignContent();
-  const title = top.addText("Muse 用量");
-  title.font = Font.boldSystemFont(17);
-  title.textColor = C.title;
+  addSymbol(top, symbol, 11, new Color(accent));
+  top.addSpacer(4);
+  addText(top, label, Font.systemFont(11), C.label);
   top.addSpacer();
-  addPill(top, pill.text, pill.bg, pill.fg, 11);
 
-  w.addSpacer(10);
+  card.addSpacer(4);
+  addText(card, value, Font.boldRoundedSystemFont(19), C.value);
+}
 
-  const nums = w.addStack();
-  nums.layoutHorizontally();
-  nums.bottomAlignContent();
+function buildLarge(j, isCached) {
+  const d = parseData(j);
+  const w = baseWidget([16, 16, 14, 16]);
 
-  const left = nums.addStack();
-  left.layoutVertically();
-  const ll = left.addText("已用");
-  ll.font = Font.systemFont(12);
-  ll.textColor = C.label;
-  const lv = left.addText(percentUsed + "%");
-  lv.font = Font.boldSystemFont(28);
-  lv.textColor = C.title;
+  header(w, d, 17);
+  w.addSpacer();
 
-  nums.addSpacer();
-
-  const right = nums.addStack();
-  right.layoutVertically();
-  const rl = right.addText("剩余");
-  rl.font = Font.systemFont(12);
-  rl.textColor = C.label;
-  rl.rightAlignText();
-  const rv = right.addText(percentRemaining + "%");
-  rv.font = Font.boldSystemFont(28);
-  rv.textColor = C.title;
-  rv.rightAlignText();
-
-  w.addSpacer(8);
-  drawBar(w, ratio, family === "large" ? 320 : 290, 8);
-
-  w.addSpacer(10);
-  iconRow(w, "timer", "剩余时间", countdownText(j?.resets_at));
-  w.addSpacer(6);
-  iconRow(w, "calendar", "重置时间", fmtResetDate(j?.resets_at || j?.resets_at_text));
-  w.addSpacer(6);
-  iconRow(w, "gift", "额外 tokens", extraShort);
+  const mid = w.addStack();
+  mid.layoutHorizontally();
+  mid.addSpacer();
+  const ringSize = 140;
+  const ring = mid.addImage(
+    ringImage({
+      size: ringSize, lineWidth: 13, ratio: d.remaining / 100, color: new Color(d.th.hex),
+      big: d.remaining + "%", sub: "本周剩余", bigSize: 36, subSize: 13,
+    })
+  );
+  ring.imageSize = new Size(ringSize, ringSize);
+  mid.addSpacer();
 
   w.addSpacer();
-  const foot = w.addText(
-    "套餐 " + (j?.plan || "Free") + " · 更新于 " + (fmtUpdated(j?.updated_at) || "—") + (isCached ? "（缓存）" : "")
-  );
-  foot.font = Font.systemFont(10);
-  foot.textColor = C.footer;
+
+  const cardW = 142;
+  const r1 = w.addStack();
+  r1.layoutHorizontally();
+  statCard(r1, "已用", d.used + "%", "chart.pie.fill", d.th.hex, cardW);
+  r1.addSpacer();
+  statCard(r1, "距重置", d.countdown, "hourglass", d.th.hex, cardW);
+
+  w.addSpacer(10);
+
+  const r2 = w.addStack();
+  r2.layoutHorizontally();
+  statCard(r2, "重置于", d.resetDate, "calendar", d.th.hex, cardW);
+  r2.addSpacer();
+  statCard(r2, "额外 tokens", d.extra, "gift.fill", d.th.hex, cardW);
+
+  w.addSpacer(12);
+  footer(w, d, isCached, 10);
+
   return w;
 }
 
+// ---------- 错误 ----------
 function errorWidget(msg) {
-  const w = new ListWidget();
-  w.backgroundColor = C.bg;
-  w.setPadding(14, 16, 14, 16);
-  w.refreshAfterDate = new Date(Date.now() + 10 * 60 * 1000);
-  const t = w.addText("Muse 用量");
-  t.font = Font.boldSystemFont(16);
-  t.textColor = C.title;
-  w.addSpacer(6);
-  const m = w.addText(String(msg || "请求失败").slice(0, 200));
+  const w = baseWidget([14, 16, 14, 16]);
+  const row = w.addStack();
+  row.centerAlignContent();
+  addSymbol(row, "exclamationmark.triangle.fill", 14, new Color("#c4553f"));
+  row.addSpacer(5);
+  addText(row, "Muse 用量", Font.boldSystemFont(15), C.title);
+  w.addSpacer(8);
+  const m = w.addText(String(msg || "请求失败").slice(0, 160));
   m.font = Font.systemFont(11);
   m.textColor = C.label;
   w.addSpacer();
-  const tip = w.addText("请检查 DATA_URL 是否为 raw.githubusercontent.com 链接");
-  tip.font = Font.systemFont(10);
+  const tip = w.addText("检查 DATA_URL 是否为 raw.githubusercontent.com 链接");
+  tip.font = Font.systemFont(9);
   tip.textColor = C.footer;
   return w;
 }
 
+// ---------- 入口 ----------
+function build(j, isCached, family) {
+  if (family === "large") return buildLarge(j, isCached);
+  if (family === "medium") return buildMedium(j, isCached);
+  return buildSmall(j, isCached);
+}
+
 async function main() {
+  const family = config.widgetFamily || args.widgetParameter || "small";
   let widget;
   try {
     if (!DATA_URL.includes("raw.githubusercontent.com")) {
       throw new Error("DATA_URL 还没改成你的 GitHub raw 地址");
     }
-    const j = await fetchData();
-    const family = config.widgetFamily || "small";
-    widget = family === "small" ? buildSmall(j, false) : buildMedium(j, false, family);
+    widget = build(await fetchData(), false, family);
   } catch (e) {
     const cached = readCache();
-    if (cached) {
-      const family = config.widgetFamily || "small";
-      widget = family === "small" ? buildSmall(cached, true) : buildMedium(cached, true, family);
-    } else {
-      widget = errorWidget(e.message || String(e));
-    }
+    widget = cached ? build(cached, true, family) : errorWidget(e.message || String(e));
   }
 
   if (config.runsInWidget) {
     Script.setWidget(widget);
+  } else if (family === "large") {
+    await widget.presentLarge();
+  } else if (family === "medium") {
+    await widget.presentMedium();
   } else {
-    const fam = args.widgetParameter || "small";
-    if (fam === "small") await widget.presentSmall();
-    else if (fam === "large") await widget.presentLarge();
-    else await widget.presentMedium();
+    await widget.presentSmall();
   }
   Script.complete();
 }
