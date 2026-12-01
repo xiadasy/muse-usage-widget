@@ -9,8 +9,8 @@
     "zh": "Muse 用量桌面组件（极简白卡水印版，统一配色，支持点按手填）",
     "en": "Muse Usage home screen widget with clean card layout and manual override"
   },
-  "version": "2.0.0",
-  "color": "#1c1c1e",
+  "version": "2.1.0",
+  "color": "#0068e6",
   "icon": "sparkles",
   "author": {
     "name": "xiadasy"

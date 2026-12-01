@@ -1,5 +1,5 @@
-// widget.tsx —— 桌面组件入口（极简白卡 + 右下角水印背景）
-import { Widget, VStack, ZStack, Image } from "scripting"
+// widget.tsx —— 桌面组件入口（极简白卡 + 右下角淡色 Muse 官方图标水印）
+import { Widget, VStack, ZStack, Image, Script } from "scripting"
 import {
   loadData, buildViewData, runURL, C, REFRESH_MINUTES,
   SmallView, MediumView, LargeView,
@@ -24,7 +24,7 @@ async function main() {
     isMedium ? { top: 14, bottom: 13, leading: 16, trailing: 16 } :
     { top: 13, bottom: 12, leading: 14, trailing: 14 }
 
-  const wmSize = isLarge ? 130 : isMedium ? 100 : 84
+  const wmSize = isLarge ? 148 : isMedium ? 112 : 96
 
   Widget.present(
     <ZStack
@@ -33,13 +33,15 @@ async function main() {
       widgetBackground={C.bg}
       widgetURL={runURL("menu")}
     >
-      {/* 右下角品牌水印背景（对齐 SylvanRoe 系列卡片） */}
+      {/* 右下角淡色 Muse 官方 m 图标水印 */}
       <Image
-        systemName="sparkles"
-        font={wmSize}
-        fontWeight="light"
-        foregroundStyle={C.watermark}
-        rotationEffect={-12}
+        filePath={{
+          light: `${Script.directory}/muse-wm-light.png`,
+          dark: `${Script.directory}/muse-wm-dark.png`,
+        }}
+        resizable
+        scaleToFit
+        frame={{ width: wmSize, height: wmSize }}
         offset={{ x: 14, y: 12 }}
       />
       <VStack padding={pad}>{view}</VStack>

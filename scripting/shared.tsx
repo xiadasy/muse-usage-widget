@@ -1,10 +1,14 @@
 // ============================================================
-// Muse 用量 · Scripting 版 v2.0（SylvanRoe 极简白卡风格）
-// · 纯白卡片（深色模式自动切深灰）+ 右下角品牌水印背景
-// · 统一 iOS 语义进度条配色：绿(>50%) / 橙(21~50%) / 红(1~20%) / 灰(0%)
+// Muse 用量 · Scripting 版 v2.1（SylvanRoe 极简白卡 + Muse 图标水印）
+// · 纯白卡片（深色自动切深灰）+ 右下角淡色 Muse 图标水印
+// · Meta Muse 蓝胶囊徽章（内嵌官方 m 图标）
+// · 统一 iOS 进度条配色：绿(>50%) / 橙(21~50%) / 红(1~20%) / 灰(0%)
 // · 支持点按手填「额外额度」「本周已用 %」，自动数据变化后自动恢复
 // ============================================================
-import { VStack, HStack, ZStack, Text, Image, Spacer, Capsule, Link, Script } from "scripting"
+import {
+  VStack, HStack, ZStack, Text, Image, Spacer,
+  Capsule, RoundedRectangle, Link, Script,
+} from "scripting"
 
 export const DATA_URL =
   "https://raw.githubusercontent.com/xiadasy/muse-usage-widget/main/data/muse_usage.json"
@@ -12,17 +16,16 @@ const CACHE_KEY = "muse_cache"
 const MANUAL_KEY = "muse_manual"
 export const REFRESH_MINUTES = 15
 
-// ---------- 统一配色（自动适配浅色 / 深色模式） ----------
+// ---------- 统一配色（浅色 / 深色自动适配） ----------
 export const C = {
   bg: { light: "#ffffff", dark: "#1c1c1e" } as any,
   card: { light: "#f5f5f7", dark: "#2c2c2e" } as any,
-  badgeBg: { light: "#1c1c1e", dark: "#3a3a3c" } as any,
+  badgeBg: "#0068e6", // Meta Muse 品牌蓝
   badgeFg: "#ffffff",
   title: { light: "#111111", dark: "#ffffff" } as any,
   label: { light: "#8e8e93", dark: "#98989d" } as any,
   value: { light: "#111111", dark: "#ffffff" } as any,
   track: { light: "#e5e5ea", dark: "#38383a" } as any,
-  watermark: { light: "rgba(0,0,0,0.045)", dark: "rgba(255,255,255,0.06)" } as any,
 }
 
 export function barColor(remaining: number) {
@@ -172,13 +175,19 @@ export function runURL(action: string) {
 // 组件
 // ============================================================
 function BrandBadge({ text, size = 10 }: { text: string; size?: number }) {
+  const iconSize = size + 2
   return (
     <HStack
       spacing={4}
       padding={{ vertical: 3.5, leading: 7, trailing: 8 }}
-      background={{ style: C.badgeBg, shape: { type: "capsule" } } as any}
+      background={<Capsule fill={C.badgeBg} />}
     >
-      <Image systemName="sparkles" font={size - 1} fontWeight="bold" foregroundStyle={C.badgeFg} />
+      <Image
+        filePath={`${Script.directory}/muse-badge.png`}
+        resizable
+        scaleToFit
+        frame={{ width: iconSize, height: iconSize }}
+      />
       <Text font={size} fontWeight="bold" foregroundStyle={C.badgeFg} lineLimit={1}>
         {text}
       </Text>
@@ -322,7 +331,7 @@ function StatCard(p: { label: string; value: string; edit?: boolean }) {
       alignment="leading"
       padding={{ vertical: 10, horizontal: 12 }}
       frame={{ maxWidth: "infinity", alignment: "leading" }}
-      background={{ style: C.card, shape: { type: "rect", cornerRadius: 12 } } as any}
+      background={<RoundedRectangle fill={C.card} cornerRadius={12} />}
     >
       <HStack>
         <Text font={11} foregroundStyle={C.label}>{p.label}</Text>
