@@ -18,6 +18,7 @@ async function main() {
   Widget.present(
     <VStack
       frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+      padding={{ vertical: 12, horizontal: 12 }}
       widgetBackground={BG}
       widgetURL={runURL("menu")}
     >

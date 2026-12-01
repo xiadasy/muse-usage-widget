@@ -9,7 +9,7 @@
     "zh": "Muse 用量桌面组件（暖米白圆环版，支持点按手填额外额度与已用百分比）",
     "en": "Muse Usage home screen widget with manual override support"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "color": "#6f8f5e",
   "icon": "sparkles",
   "author": {

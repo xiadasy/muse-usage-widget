@@ -280,7 +280,7 @@ function ExtraPill({ d }: { d: ViewData }) {
   return (
     <HStack
       spacing={4}
-      padding={{ vertical: 3, horizontal: 7 }}
+      padding={{ vertical: 2, horizontal: 7 }}
       background={{ style: hexA(d.th.hex, 0.12), shape: { type: "rect", cornerRadius: 7 } } as any}
     >
       <Image systemName="gift.fill" font={10} foregroundStyle={d.th.hex} />
@@ -297,20 +297,20 @@ function ExtraPill({ d }: { d: ViewData }) {
 // ---------- 小 ----------
 export function SmallView({ d }: { d: ViewData }) {
   return (
-    <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
+    <VStack spacing={6} frame={{ maxWidth: "infinity", maxHeight: "infinity" }}>
       <Header d={d} size={13} full={false} />
       <Spacer />
-      <Ring size={62} line={7} d={d} big={18} sub={8} />
+      <Ring size={54} line={6} d={d} big={17} sub={8} />
       <Spacer />
       <ExtraPill d={d} />
-      <HStack spacing={3} padding={{ top: 4 }}>
+      <HStack spacing={2} padding={{ top: 2 }}>
         <Image systemName="hourglass" font={9} foregroundStyle={d.th.hex} />
-        <Text font={10} fontWeight="semibold" fontDesign="rounded" foregroundStyle={C.value} lineLimit={1}>
+        <Text font={10} fontWeight="semibold" fontDesign="rounded" foregroundStyle={C.value} lineLimit={1} minScaleFactor={0.8}>
           {d.countdown}
         </Text>
         <Spacer />
         <Image systemName={d.cached ? "icloud.slash" : "arrow.clockwise"} font={8} foregroundStyle={C.footer} />
-        <Text font={9} foregroundStyle={C.footer}>{d.updatedShort}</Text>
+        <Text font={9} foregroundStyle={C.footer} lineLimit={1}>{d.updatedShort}</Text>
       </HStack>
     </VStack>
   )
